@@ -427,13 +427,29 @@ All exact versions are listed in `requirements.txt`.
 
 # Future Improvements
 
-* Additional sign language datasets
-* Mobile applications
-* Progressive Web App (PWA)
-* WebSocket real-time communication
-* Improved sentence-level translation
-* Gamification and leaderboards
-* Docker deployment support
+* Expand the vocabulary recognition system to support a significantly larger number of words and phrases beyond the current dataset.
+
+* Increase dataset size and diversity to improve model accuracy, robustness, and real-world performance.
+
+* Add Text-to-Speech (TTS) functionality so translated signs can be automatically converted into spoken audio.
+
+* Improve sentence-level translation by combining recognized signs into more natural and grammatically correct sentences.
+
+* Introduce game-based learning experiences and interactive challenges to make sign language learning more engaging.
+
+* Add additional quiz formats with different difficulty levels and adaptive learning mechanisms.
+
+* Develop song-based challenges where users perform songs using sign language and receive feedback on their performance.
+
+* Create community features that allow users to share progress, participate in challenges, and learn collaboratively.
+
+* Support additional sign language datasets and regional sign language variations.
+
+* Develop mobile applications and Progressive Web App (PWA) support.
+
+* Add real-time communication features and collaborative learning sessions.
+
+* Explore AI-powered personalized learning recommendations based on user performance and progress.
 
 ---
 

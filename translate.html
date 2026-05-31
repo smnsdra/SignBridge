@@ -312,6 +312,7 @@
           </p>
 
           <textarea
+            id="text-to-sign-input"
             class="translate-input"
             rows="6"
             placeholder="Enter your sentence here..."></textarea>
@@ -338,7 +339,7 @@
 
           <div class="generated-video">
 
-            <video controls>
+            <video id="text-to-sign-video" controls>
               <source src="assets/videos/final_translation.mp4" type="video/mp4">
             </video>
 
@@ -346,7 +347,7 @@
 
           <!-- Optional Subtitle -->
           <div class="translated-text">
-            <span>Hello how are you</span>
+            <span id="text-to-sign-output">Hello how are you</span>
           </div>
 
         </div>
@@ -553,6 +554,7 @@
 
   <!-- Main JS -->
   <script src="assets/js/main.js"></script>
+  <script src="assets/js/text-to-sign.js"></script>
 
   <script>
     AOS.init();

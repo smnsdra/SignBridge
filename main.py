@@ -39,6 +39,7 @@ try:
         alphabet_router,
         words_router,
         translator_router,
+        spell_router,
         quiz_router,
         progress_router,
     )
@@ -86,6 +87,8 @@ try:
     print("[startup] Words router registered")
     app.include_router(translator_router.router, prefix="", tags=["translator"])
     print("[startup] Translator router registered")
+    app.include_router(spell_router.router, prefix="", tags=["spell"])
+    print("[startup] Spell router registered")
     app.include_router(quiz_router.router, prefix="", tags=["quiz"])
     print("[startup] Quiz router registered")
     app.include_router(progress_router.router, prefix="", tags=["progress"])

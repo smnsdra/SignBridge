@@ -5,6 +5,7 @@
 const DEFAULT_SERVER_API_URL = 'http://127.0.0.1:8000/predict';
 const API_URL = window.location.protocol === 'file:' ? DEFAULT_SERVER_API_URL : `${window.location.origin}/predict`;
 console.log('Spell API URL:', API_URL);
+const SPELL_API_URL = window.location.origin;
 const FRAME_INTERVAL = 900; // ms between predictions, same as realtime_alphabet.html
 const CONFIDENCE_THRESHOLD = 0.6;
 const STABILITY_FRAMES_REQUIRED = 5;
