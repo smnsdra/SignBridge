@@ -24,8 +24,14 @@
     "completed_lessons": 0,
     "accuracy": 0.0,
     "streak": 0,
-    "completed_words": [],
-    "mastered_letters": [],
+    "completed_words": [
+      "Hello",
+      "hello",
+      "Bye"
+    ],
+    "mastered_letters": [
+      "A"
+    ],
     "quiz_scores": [],
     "challenge_progress": {}
   }

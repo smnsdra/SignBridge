@@ -324,11 +324,11 @@
                   <div class="label">Current prediction</div>
                   <div class="result-value" id="predicted-word">-</div>
                 </div>
-                <div class="result-line hidden-result-line">
+                <div class="result-line">
                   <div class="label">Confidence</div>
                   <div class="result-value" id="confidence-value">0%</div>
                 </div>
-                <div class="result-line hidden-result-line">
+                <div class="result-line">
                   <div class="label">Performance</div>
                   <div class="result-value" id="performance-value">0%</div>
                 </div>
@@ -396,24 +396,27 @@
     let sessionActive = false;
     let score = 0;
     let consecutiveCorrect = 0;
-    let stableTargetCount = 0;
     let timer = 20;
     let timerInterval = null;
     let predictInterval = null;
-    const HIGH_CONFIDENCE_THRESHOLD = 0.95;
-    const STABLE_TARGET_FRAMES = 6;
+    let isPredicting = false;
+    let lastPredictionTime = 0;
+    let lastFrameHash = null;
+    let adaptiveInterval = 300;
+    const FRAME_WIDTH = 416;
+    const FRAME_HEIGHT = 416;
+    const REQUEST_INTERVAL = 50;
+    const ADAPTIVE_MIN = 120;
+    const ADAPTIVE_MAX = 600;
+    const PREDICTION_TIMEOUT = 5000;
+    const HIGH_CONFIDENCE_THRESHOLD = 0.80;
 
     const isAuthenticated = () => typeof window.isUserSignedIn === 'function' && window.isUserSignedIn();
 
-    function loadCompletedWords() {
-      return sessionProgress.completedWords;
+    function normalizeWord(word) {
+      return (word || '').trim().toLowerCase();
     }
 
-    function saveCompletedWord(word) {
-      if (!sessionProgress.completedWords.includes(word)) {
-        sessionProgress.completedWords.push(word);
-      }
-    }
     const targetWord = getQueryParam('word')?.trim() || 'Hello';
 
     function getQueryParam(name) {
@@ -443,14 +446,14 @@
     }
 
     function saveCompletedWord(word, confidence = 0) {
-      const normalized = word.trim().toLowerCase();
-      if (!sessionProgress.completedWords.includes(normalized)) {
-        sessionProgress.completedWords.push(normalized);
+      const normalizedWord = word.trim().toLowerCase();
+      if (!sessionProgress.completedWords.includes(normalizedWord)) {
+        sessionProgress.completedWords.push(normalizedWord);
       }
 
       const accuracy = Math.round(confidence * 100);
       if (accuracy > 0) {
-        wordAccuracies[normalized] = Math.max(wordAccuracies[normalized] || 0, accuracy);
+        wordAccuracies[normalizedWord] = Math.max(wordAccuracies[normalizedWord] || 0, accuracy);
       }
     }
 
@@ -460,8 +463,15 @@
       if (isAuthenticated() && typeof window.getUserProgress === 'function') {
         try {
           const progress = await window.getUserProgress();
-          if (progress && Array.isArray(progress.completed_words)) {
-            sessionProgress.completedWords = progress.completed_words.map(normalizeWord);
+
+          const source =
+            progress?.completed_words ||
+            progress?.mastered_words ||
+            progress?.mastered_letters ||
+            [];
+
+          if (Array.isArray(source)) {
+            sessionProgress.completedWords = source.map(normalizeWord);
           }
         } catch (error) {
           console.error('Failed to load authenticated words progress:', error);
@@ -489,8 +499,9 @@
     function resetSessionState() {
       score = 0;
       consecutiveCorrect = 0;
-      stableTargetCount = 0;
       timer = 20;
+      lastFrameHash = null;
+      adaptiveInterval = 300;
       updateStatus('-', 0, 0);
       timerEl.textContent = `${timer}s`;
       setFeedback('Ready to start', 'warning');
@@ -532,6 +543,7 @@
     function stopSession(options = {}) {
       if (!sessionActive) return;
       sessionActive = false;
+      isPredicting = false;
       clearInterval(timerInterval);
       clearInterval(predictInterval);
       timerInterval = null;
@@ -553,59 +565,92 @@
       const normalizedLabel = label?.trim() || '';
       const performance = Math.round(confidence * 100);
       const targetMatch = normalizedLabel.toLowerCase() === targetWord.toLowerCase();
-      const highConfidenceTarget = targetMatch && confidence >= HIGH_CONFIDENCE_THRESHOLD;
 
-      console.log("Predicted class:", normalizedLabel);
-      console.log("Confidence:", confidence);
-      console.log("Consecutive correct:", consecutiveCorrect);
-      console.log("Stable target frames:", stableTargetCount);
+      console.log('Predicted class:', normalizedLabel);
+      console.log('Confidence:', confidence);
 
-      if (highConfidenceTarget) {
-        stableTargetCount += 1;
-      } else {
-        stableTargetCount = 0;
+      if (targetMatch && confidence >= HIGH_CONFIDENCE_THRESHOLD) {
+        updateStatus(normalizedLabel || '-', confidence, performance);
+        completeCurrentWord(confidence);
+        return;
       }
 
       if (targetMatch) {
-        consecutiveCorrect += 1;
-        const base = Math.round((score * 0.25) + (performance * 0.75));
-        const bonus = consecutiveCorrect > 3 ? 5 : 0;
-        score = clamp(base + bonus, 0, 100);
-      } else {
-        consecutiveCorrect = 0;
-        const decay = normalizedLabel === '' ? 2 : 1;
-        score = clamp(Math.round((score * 0.88) + (performance * 0.12) - decay), 0, 100);
-      }
-
-      if (stableTargetCount >= STABLE_TARGET_FRAMES) {
-        completeCurrentWord(confidence);
-      } else if (targetMatch) {
-        setFeedback('Nice work — hold the target sign steady', 'success');
+        setFeedback('You are close! Hold the target sign', 'success');
       } else if (normalizedLabel === '') {
         setFeedback('No sign detected yet — try again', 'warning');
       } else {
         setFeedback('Keep practicing — match the target word', 'warning');
       }
 
+      if (targetMatch) {
+        consecutiveCorrect += 1;
+      } else {
+        consecutiveCorrect = 0;
+      }
+
+      const decay = normalizedLabel === '' ? 2 : 1;
+      score = clamp(Math.round((score * 0.88) + (performance * 0.12) - decay), 0, 100);
       updateStatus(normalizedLabel || '-', confidence, performance);
+    }
+
+    const captureCanvas = document.createElement('canvas');
+    const captureCtx = captureCanvas.getContext('2d');
+
+    async function hashBlob(blob) {
+      try {
+        const buf = await blob.arrayBuffer();
+        const digest = await crypto.subtle.digest('SHA-1', buf);
+        return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+      } catch (error) {
+        console.warn('Hash compute failed:', error);
+        return null;
+      }
     }
 
     async function captureFrame() {
       if (!stream || cameraPreview.readyState < 2) return null;
-      const canvas = document.createElement('canvas');
-      const width = cameraPreview.videoWidth || 640;
-      const height = cameraPreview.videoHeight || 480;
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(cameraPreview, 0, 0, width, height);
-      return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
+      captureCanvas.width = FRAME_WIDTH;
+      captureCanvas.height = FRAME_HEIGHT;
+      captureCtx.drawImage(cameraPreview, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
+      return new Promise(resolve => captureCanvas.toBlob(resolve, 'image/jpeg', 0.7));
     }
 
     async function requestPrediction() {
-      if (!sessionActive) return;
+      if (!sessionActive || isPredicting) return;
+      const now = Date.now();
+      if (now - lastPredictionTime < adaptiveInterval) return;
+
+      isPredicting = true;
+      lastPredictionTime = now;
+      const timeoutId = setTimeout(() => {
+        if (isPredicting) {
+          console.warn('Prediction timeout');
+          isPredicting = false;
+        }
+      }, PREDICTION_TIMEOUT);
+
       const blob = await captureFrame();
-      if (!blob) return;
+      if (!blob) {
+        clearTimeout(timeoutId);
+        isPredicting = false;
+        return;
+      }
+
+      const frameHash = await hashBlob(blob);
+      if (frameHash && frameHash === lastFrameHash) {
+        adaptiveInterval = Math.min(ADAPTIVE_MAX, Math.floor(adaptiveInterval * 1.08));
+        clearTimeout(timeoutId);
+        isPredicting = false;
+        setFeedback('Stable frame detected — waiting for motion', 'info');
+        return;
+      }
+
+      if (lastFrameHash && frameHash && frameHash !== lastFrameHash) {
+        adaptiveInterval = Math.max(ADAPTIVE_MIN, Math.floor(adaptiveInterval * 0.7));
+      }
+      lastFrameHash = frameHash;
+
       const formData = new FormData();
       formData.append('image', blob, 'frame.jpg');
       formData.append('session_id', SESSION_ID);
@@ -621,12 +666,15 @@
         const data = await response.json();
         console.log('Prediction response:', data);
         if (data.frames_collected && data.frames_collected < 30) {
-          setFeedback(`Collecting frames: ${data.frames_collected}/30`,'warning');
+          setFeedback(`Collecting frames: ${data.frames_collected}/30`, 'warning');
         }
         handlePrediction(data.label, Number(data.confidence) || 0);
       } catch (error) {
         console.error('Prediction error:', error);
         setFeedback('Prediction server unavailable', 'danger');
+      } finally {
+        clearTimeout(timeoutId);
+        isPredicting = false;
       }
     }
 
@@ -647,7 +695,7 @@
           setFeedback('Session complete', 'success');
         }
       }, 1000);
-      predictInterval = setInterval(requestPrediction, 100);
+      predictInterval = setInterval(requestPrediction, REQUEST_INTERVAL);
       requestPrediction();
     }
 

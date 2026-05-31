@@ -1,24 +1,22 @@
 /**
- * Spell Your Name - Client-side logic for letter-by-letter spelling
- * Communicates with spell_api.py backend
+ * Spell Your Name - Reuses realtime alphabet camera flow and /predict endpoint.
  */
 
-const SPELL_API_URL = 'http://localhost:5003';
-const FRAME_INTERVAL = 100; // ms between frames
+const DEFAULT_SERVER_API_URL = 'http://127.0.0.1:8000/predict';
+const API_URL = window.location.protocol === 'file:' ? DEFAULT_SERVER_API_URL : `${window.location.origin}/predict`;
+console.log('Spell API URL:', API_URL);
+const FRAME_INTERVAL = 900; // ms between predictions, same as realtime_alphabet.html
+const CONFIDENCE_THRESHOLD = 0.6;
+const STABILITY_FRAMES_REQUIRED = 5;
 
-let spellSession = {
-  isActive: false,
-  stream: null,
-  videoElement: null,
-  canvasElement: null,
-  frameIntervalId: null,
-  spelledText: '',
-  lastConfidence: 0.0
-};
+let cameraStream = null;
+let sessionActive = false;
+let predictIntervalId = null;
+let currentCandidate = null;
+let stableFrames = 0;
+let lastAppendedLetter = null;
+let spelledText = '';
 
-/**
- * Initialize spell section event listeners
- */
 function initSpellSection() {
   const startBtn = document.getElementById('spell-start-camera');
   const stopBtn = document.getElementById('spell-stop-camera');
@@ -31,317 +29,270 @@ function initSpellSection() {
   if (copyBtn) copyBtn.addEventListener('click', copySpelledText);
   if (clearBtn) clearBtn.addEventListener('click', clearSpelledText);
   if (undoBtn) undoBtn.addEventListener('click', undoSpelledLetter);
+
+  updateSpellOutput();
 }
 
-/**
- * Start camera and spell session
- */
-async function startSpellCamera() {
+async function initCamera() {
+  if (cameraStream) {
+    return;
+  }
+
+  const video = document.getElementById('spell-camera-video');
+  if (!video) {
+    console.error('Spell camera video element not found');
+    return;
+  }
+
   try {
-    const video = document.getElementById('spell-camera-video');
-    const startBtn = document.getElementById('spell-start-camera');
-    const stopBtn = document.getElementById('spell-stop-camera');
-
-    if (!video) {
-      console.error('Video element not found');
-      return;
-    }
-
-    // Request camera access
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user' },
       audio: false
     });
+    video.srcObject = cameraStream;
+    await video.play();
 
-    spellSession.stream = stream;
-    video.srcObject = stream;
-    spellSession.videoElement = video;
-
-    // Create canvas for frame capture
-    if (!spellSession.canvasElement) {
-      spellSession.canvasElement = document.createElement('canvas');
-    }
-
-    // Start backend session
-    const sessionResponse = await fetch(`${SPELL_API_URL}/spell/start`, {
-      method: 'POST'
-    });
-    const sessionData = await sessionResponse.json();
-
-    if (sessionData.status === 'started') {
-      spellSession.isActive = true;
-      updateSpellUI();
-
-      // Disable start, enable stop
-      startBtn.disabled = true;
-      stopBtn.disabled = false;
-
-      // Update status
-      updateSpellStatus('Active');
-
-      // Start frame processing
-      startFrameProcessing();
-    }
+    setSpellCameraStatus('Camera ready');
+    setSpellStatus('Ready');
   } catch (error) {
-    console.error('Error starting spell camera:', error);
-    updateSpellStatus('Camera Error');
-    alert('Could not access camera: ' + error.message);
+    console.error('Camera error:', error);
+    setSpellCameraStatus('Camera permission required');
+    setSpellStatus('Camera Error');
   }
 }
 
-/**
- * Stop camera and spell session
- */
-async function stopSpellCamera() {
-  try {
-    const startBtn = document.getElementById('spell-start-camera');
-    const stopBtn = document.getElementById('spell-stop-camera');
+function stopCamera() {
+  if (!cameraStream) return;
+  cameraStream.getTracks().forEach(track => track.stop());
+  cameraStream = null;
 
-    // Stop frame processing
-    if (spellSession.frameIntervalId) {
-      clearInterval(spellSession.frameIntervalId);
-      spellSession.frameIntervalId = null;
-    }
-
-    // Stop backend session
-    const stopResponse = await fetch(`${SPELL_API_URL}/spell/stop`, {
-      method: 'POST'
-    });
-    const stopData = await stopResponse.json();
-
-    // Stop camera stream
-    if (spellSession.stream) {
-      spellSession.stream.getTracks().forEach(track => track.stop());
-      spellSession.stream = null;
-    }
-
-    spellSession.isActive = false;
-    updateSpellUI();
-
-    // Enable start, disable stop
-    startBtn.disabled = false;
-    stopBtn.disabled = true;
-
-    updateSpellStatus('Ready');
-  } catch (error) {
-    console.error('Error stopping spell camera:', error);
+  const video = document.getElementById('spell-camera-video');
+  if (video) {
+    video.srcObject = null;
   }
 }
 
-/**
- * Process frames from video stream
- */
-function startFrameProcessing() {
-  spellSession.frameIntervalId = setInterval(async () => {
-    if (!spellSession.isActive || !spellSession.videoElement) {
-      return;
-    }
+async function startSpellCamera() {
+  if (sessionActive) return;
 
-    try {
-      const canvas = spellSession.canvasElement;
-      const ctx = canvas.getContext('2d');
+  await initCamera();
+  if (!cameraStream) {
+    return;
+  }
 
-      canvas.width = spellSession.videoElement.videoWidth || 640;
-      canvas.height = spellSession.videoElement.videoHeight || 480;
+  const startBtn = document.getElementById('spell-start-camera');
+  const stopBtn = document.getElementById('spell-stop-camera');
 
-      // Draw video frame to canvas
-      ctx.drawImage(spellSession.videoElement, 0, 0, canvas.width, canvas.height);
+  if (startBtn) startBtn.disabled = true;
+  if (stopBtn) stopBtn.disabled = false;
 
-      // Convert to blob
-      canvas.toBlob(async (blob) => {
-        const formData = new FormData();
-        formData.append('frame', blob, 'frame.jpg');
+  sessionActive = true;
+  setSpellStatus('Session started');
+  setSpellCameraStatus('Detecting letters...');
 
-        try {
-          const response = await fetch(`${SPELL_API_URL}/spell/process`, {
-            method: 'POST',
-            body: formData
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            updateSpellDisplay(data);
-          }
-        } catch (error) {
-          console.error('Error processing frame:', error);
-        }
-      }, 'image/jpeg', 0.8);
-    } catch (error) {
-      console.error('Frame processing error:', error);
-    }
-  }, FRAME_INTERVAL);
+  requestPrediction();
+  predictIntervalId = setInterval(requestPrediction, FRAME_INTERVAL);
 }
 
-/**
- * Update spell display with detection results
- */
-function updateSpellDisplay(data) {
-  // Update spelled text
-  if (data.spelled_text !== undefined) {
-    spellSession.spelledText = data.spelled_text;
-    const outputEl = document.getElementById('spell-output');
-    if (outputEl) {
-      outputEl.textContent = data.spelled_text || '_';
-    }
+function stopSpellCamera() {
+  if (!sessionActive) return;
+
+  sessionActive = false;
+  if (predictIntervalId) {
+    clearInterval(predictIntervalId);
+    predictIntervalId = null;
   }
 
-  // Update current letter detection
-  if (data.current_letter) {
-    const letterEl = document.getElementById('spell-current-letter');
-    const confidenceEl = document.getElementById('spell-confidence');
-    const displayEl = document.getElementById('spell-confidence-display');
+  stopCamera();
 
-    if (letterEl) letterEl.textContent = data.current_letter;
-    if (confidenceEl) {
-      const conf = Math.round(data.confidence * 100);
-      confidenceEl.textContent = conf + '%';
+  const startBtn = document.getElementById('spell-start-camera');
+  const stopBtn = document.getElementById('spell-stop-camera');
+  if (startBtn) startBtn.disabled = false;
+  if (stopBtn) stopBtn.disabled = true;
 
-      // Color code confidence
-      if (conf >= 80) {
-        confidenceEl.style.color = '#16a34a';
-      } else if (conf >= 60) {
-        confidenceEl.style.color = '#eab308';
-      } else {
-        confidenceEl.style.color = '#ef6603';
-      }
-    }
-
-    if (displayEl && data.current_letter !== '-') {
-      displayEl.style.display = 'block';
-    }
-  }
-
-  // Update status badge when new letter detected
-  if (data.detected_new) {
-    const statusEl = document.getElementById('spell-status');
-    if (statusEl) {
-      statusEl.textContent = `Detected: ${data.spelled_letters[data.spelled_letters.length - 1]}`;
-      // Reset after 1 second
-      setTimeout(() => {
-        statusEl.textContent = 'Active';
-      }, 1000);
-    }
-
-    // Glow effect on output
-    const outputEl = document.getElementById('spell-output');
-    if (outputEl) {
-      outputEl.style.animation = 'none';
-      setTimeout(() => {
-        outputEl.style.animation = 'pulse-glow 0.6s ease-out';
-      }, 10);
-    }
-  }
-
-  // Update last confidence
-  if (data.last_confidence) {
-    spellSession.lastConfidence = data.last_confidence;
-    const confEl = document.getElementById('spell-last-confidence');
-    if (confEl) {
-      confEl.textContent = (Math.round(data.last_confidence * 100)) + '%';
-    }
-  }
-
-  // Update camera status
-  const statusEl = document.getElementById('spell-camera-status');
-  if (statusEl) {
-    statusEl.textContent = `Frame ${data.frame_count} • Stable: ${data.stable_frames}/10`;
-  }
+  setSpellStatus('Ready');
+  setSpellCameraStatus('Camera stopped');
+  currentCandidate = null;
+  stableFrames = 0;
 }
 
-/**
- * Update spell UI state
- */
-function updateSpellUI() {
+function updateSpellOutput() {
   const outputEl = document.getElementById('spell-output');
   if (outputEl) {
-    outputEl.textContent = spellSession.spelledText || '_';
+    outputEl.textContent = spelledText || '_';
   }
 }
 
-/**
- * Update spell status badge
- */
-function updateSpellStatus(status) {
+function setSpellStatus(message) {
   const statusEl = document.getElementById('spell-status');
   if (statusEl) {
-    statusEl.textContent = status;
+    statusEl.textContent = message;
   }
 }
 
-/**
- * Copy spelled text to clipboard
- */
+function setSpellCameraStatus(message) {
+  const cameraStatusEl = document.getElementById('spell-camera-status');
+  if (cameraStatusEl) {
+    cameraStatusEl.textContent = message;
+  }
+}
+
+function updateConfidenceDisplay(letter, confidence) {
+  const displayEl = document.getElementById('spell-confidence-display');
+  const letterEl = document.getElementById('spell-current-letter');
+  const confidenceEl = document.getElementById('spell-confidence');
+  const statsEl = document.getElementById('spell-stats');
+
+  if (letterEl) letterEl.textContent = letter || '-';
+  if (confidenceEl) confidenceEl.textContent = `${Math.round(confidence * 100)}%`;
+  if (displayEl) {
+    displayEl.style.display = letter && letter !== '-' ? 'block' : 'none';
+  }
+  if (statsEl) {
+    statsEl.style.display = letter && letter !== '-' ? 'block' : 'none';
+  }
+}
+
+function showOutputGlow() {
+  const outputEl = document.getElementById('spell-output');
+  if (!outputEl) return;
+  outputEl.style.animation = 'none';
+  setTimeout(() => {
+    outputEl.style.animation = 'pulse-glow 0.6s ease-out';
+  }, 10);
+}
+
+function handlePrediction(label, confidence) {
+  const normalizedLabel = label?.toUpperCase() || '-';
+  const isLetter = normalizedLabel !== '-' && normalizedLabel !== '';
+
+  updateConfidenceDisplay(isLetter ? normalizedLabel : '-', confidence);
+
+  if (isLetter && confidence >= CONFIDENCE_THRESHOLD) {
+    if (currentCandidate === normalizedLabel) {
+      stableFrames += 1;
+    } else {
+      currentCandidate = normalizedLabel;
+      stableFrames = 1;
+    }
+
+    setSpellCameraStatus(`Holding ${normalizedLabel}: ${stableFrames}/${STABILITY_FRAMES_REQUIRED}`);
+
+    if (stableFrames >= STABILITY_FRAMES_REQUIRED) {
+      if (lastAppendedLetter !== normalizedLabel) {
+        spelledText += normalizedLabel;
+        lastAppendedLetter = normalizedLabel;
+        updateSpellOutput();
+        setSpellStatus(`Detected: ${normalizedLabel}`);
+        showOutputGlow();
+      } else {
+        setSpellStatus(`Holding: ${normalizedLabel}`);
+      }
+    } else {
+      setSpellStatus(`Stabilizing: ${normalizedLabel}`);
+    }
+  } else {
+    currentCandidate = null;
+    stableFrames = 0;
+
+    if (isLetter) {
+      setSpellStatus('Try again');
+      setSpellCameraStatus(`Low confidence: ${Math.round(confidence * 100)}%`);
+    } else {
+      setSpellStatus('Waiting for a letter');
+      setSpellCameraStatus('Hold a letter clearly in view');
+    }
+  }
+}
+
+async function captureFrame() {
+  if (!cameraStream) return null;
+
+  const video = document.getElementById('spell-camera-video');
+  if (!video || video.readyState < 2) {
+    return null;
+  }
+
+  const canvas = document.createElement('canvas');
+  const width = video.videoWidth || 640;
+  const height = video.videoHeight || 480;
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0, width, height);
+
+  return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+}
+
+async function requestPrediction() {
+  if (!sessionActive) return;
+
+  const blob = await captureFrame();
+  if (!blob) {
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('image', blob, 'frame.jpg');
+
+  try {
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      body: formData
+    });
+
+    if (!response.ok) {
+      throw new Error('Prediction request failed');
+    }
+
+    const data = await response.json();
+    handlePrediction(data.label, Number(data.confidence) || 0);
+  } catch (error) {
+    console.error('Prediction error:', error);
+    setSpellStatus('Prediction server unavailable');
+    setSpellCameraStatus('Prediction failed');
+  }
+}
+
 async function copySpelledText() {
   try {
-    if (spellSession.spelledText) {
-      await navigator.clipboard.writeText(spellSession.spelledText);
+    if (!spelledText) return;
+    await navigator.clipboard.writeText(spelledText);
 
-      const copyBtn = document.getElementById('spell-copy-output');
-      const originalText = copyBtn.innerHTML;
-
-      // Show feedback
-      copyBtn.innerHTML = '<i class="bi bi-check"></i> Copied!';
-      setTimeout(() => {
-        copyBtn.innerHTML = originalText;
-      }, 2000);
-    }
+    const copyBtn = document.getElementById('spell-copy-output');
+    if (!copyBtn) return;
+    const originalText = copyBtn.innerHTML;
+    copyBtn.innerHTML = '<i class="bi bi-check"></i> Copied!';
+    setTimeout(() => {
+      copyBtn.innerHTML = originalText;
+    }, 2000);
   } catch (error) {
     console.error('Error copying text:', error);
     alert('Could not copy text');
   }
 }
 
-/**
- * Clear all spelled letters
- */
-async function clearSpelledText() {
-  try {
-    const response = await fetch(`${SPELL_API_URL}/spell/clear`, {
-      method: 'POST'
-    });
-    const data = await response.json();
-
-    spellSession.spelledText = '';
-    const outputEl = document.getElementById('spell-output');
-    if (outputEl) {
-      outputEl.textContent = '_';
-    }
-
-    // Show feedback
-    const clearBtn = document.getElementById('spell-clear-output');
-    const originalText = clearBtn.innerHTML;
-    clearBtn.innerHTML = '<i class="bi bi-check"></i> Cleared!';
-    setTimeout(() => {
-      clearBtn.innerHTML = originalText;
-    }, 1500);
-  } catch (error) {
-    console.error('Error clearing text:', error);
-  }
+function clearSpelledText() {
+  spelledText = '';
+  lastAppendedLetter = null;
+  currentCandidate = null;
+  stableFrames = 0;
+  updateSpellOutput();
+  updateConfidenceDisplay('-', 0);
+  setSpellStatus('Cleared');
+  setSpellCameraStatus('Ready to sign');
 }
 
-/**
- * Remove last spelled letter
- */
-async function undoSpelledLetter() {
-  try {
-    const response = await fetch(`${SPELL_API_URL}/spell/undo`, {
-      method: 'POST'
-    });
-    const data = await response.json();
-
-    spellSession.spelledText = data.spelled_text;
-    const outputEl = document.getElementById('spell-output');
-    if (outputEl) {
-      outputEl.textContent = data.spelled_text || '_';
-    }
-  } catch (error) {
-    console.error('Error undoing letter:', error);
-  }
+function undoSpelledLetter() {
+  if (!spelledText) return;
+  spelledText = spelledText.slice(0, -1);
+  lastAppendedLetter = spelledText.slice(-1) || null;
+  updateSpellOutput();
+  setSpellStatus('Undo performed');
 }
 
-/**
- * Add CSS animations for spell effects
- */
 function addSpellStyles() {
   const style = document.createElement('style');
   style.textContent = `
@@ -366,51 +317,18 @@ function addSpellStyles() {
     .spelled-text.glow {
       animation: pulse-glow 0.6s ease-out;
     }
-
-    .status-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      background: rgba(16, 185, 129, 0.15);
-      color: #059669;
-      padding: 0.5rem 1rem;
-      border-radius: 20px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      margin-bottom: 1rem;
-    }
-
-    .status-badge i {
-      animation: pulse 2s infinite;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.5; }
-    }
   `;
   document.head.appendChild(style);
 }
 
-/**
- * Initialize on page load
- */
 document.addEventListener('DOMContentLoaded', () => {
   addSpellStyles();
   initSpellSection();
-
-  // Set initial output
-  const outputEl = document.getElementById('spell-output');
-  if (outputEl) {
-    outputEl.textContent = '_';
-  }
+  updateSpellOutput();
 });
 
-/**
- * Cleanup on page unload
- */
 window.addEventListener('beforeunload', () => {
-  if (spellSession.isActive) {
+  if (sessionActive) {
     stopSpellCamera();
   }
 });

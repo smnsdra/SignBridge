@@ -342,7 +342,7 @@
             <div class="progress-bar bg-success" role="progressbar" style="width: 25%" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100"></div>
           </div>
 
-          <p><strong>25%</strong> Complete - <span id="learned-count">12</span> of <span id="total-count">48</span> words learned</p>
+          <p><strong id="progress-percentage">25%</strong> Complete - <span id="learned-count">12</span> of <span id="total-count">48</span> words learned</p>
 
         </div>
 
@@ -1040,7 +1040,7 @@
     let wordAccuracies = {};
 
     function normalizeWord(word) {
-      return word?.trim().toLowerCase() || '';
+      return (word || '').trim().toLowerCase();
     }
 
     function isAuthenticated() {
@@ -1069,16 +1069,26 @@
     async function initProgress() {
       completedWords = [];
       wordAccuracies = {};
+
       if (isAuthenticated() && typeof window.getUserProgress === 'function') {
         try {
           const progress = await window.getUserProgress();
-          if (progress && Array.isArray(progress.completed_words)) {
-            completedWords = progress.completed_words.map(normalizeWord);
+
+          const source =
+            progress?.completed_words ||
+            progress?.mastered_words ||
+            progress?.mastered_letters ||
+            [];
+
+          if (Array.isArray(source)) {
+            completedWords = source.map(normalizeWord);
           }
+
         } catch (error) {
-          console.error('Failed to load authenticated words progress:', error);
+          console.error('Failed to load words progress:', error);
         }
       }
+
       updateProgress();
     }
 
@@ -1100,11 +1110,7 @@
           card.classList.add('completed');
           if (scoreDisplay) {
             scoreDisplay.classList.add('completed');
-            if (savedAccuracy !== undefined && savedAccuracy !== null) {
-              scoreDisplay.textContent = `Completed (${savedAccuracy}%)`;
-            } else if (completedWords.includes(normalizedWord) && !scoreDisplay.textContent.toLowerCase().includes('completed')) {
-              scoreDisplay.textContent = 'Completed';
-            }
+            scoreDisplay.textContent = 'Completed';
           }
         } else {
           card.classList.remove('completed');
@@ -1117,6 +1123,11 @@
       const progressBar = document.querySelector('.progress-bar');
       if (progressBar) {
         progressBar.style.width = progressPercentage + '%';
+        progressBar.setAttribute('aria-valuenow', progressPercentage);
+      }
+      const progressPercentageEl = document.getElementById('progress-percentage');
+      if (progressPercentageEl) {
+        progressPercentageEl.textContent = `${progressPercentage}%`;
       }
       document.getElementById('learned-count').textContent = learnedWords;
       document.getElementById('total-count').textContent = totalWords;
@@ -1133,8 +1144,10 @@
       });
     });
 
-    // Initialize progress
-    initProgress();
+    // Initialize progress after all scripts are loaded
+    window.addEventListener('load', () => {
+      initProgress();
+    });
   </script>
 
 	<script src="./assets/js/navbar-auth.js"></script>

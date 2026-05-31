@@ -2,136 +2,162 @@
 
 ## AI-Powered Sign Language Learning and Real-Time Translation Platform
 
-SignBridge is an AI-powered platform built to help users learn sign language, track progress, and translate signs in real time. It combines browser-based learning pages, user authentication, and machine learning pipelines for alphabet and word recognition.
+SignBridge is an AI-powered platform designed to help users learn sign language, track their learning progress, and perform real-time sign recognition using computer vision and deep learning techniques.
 
----
-
-# Project Overview
-
-SignBridge is designed to bridge the gap between sign language learners and real-time communication. The platform supports alphabet and word learning, interactive quizzes, progress tracking, and live sign translation using webcam capture, MediaPipe landmark extraction, and TensorFlow inference.
-
-The primary goal of SignBridge is to provide an accessible learning environment where users can practice sign language, validate their progress, and experience AI-powered gesture recognition in a modern web interface.
+The project combines educational modules, quizzes, progress tracking, authentication, and AI-powered gesture recognition within a modern web-based learning environment.
 
 ---
 
 # Features
 
-- Alphabet Learning
-- Word Learning
-- Quiz System
-- Progress Tracking
-- Real-Time Sign Recognition
-- Authentication System
-- AI-powered Translation
+* 🔤 Alphabet Learning Module
+* 📚 Word Learning Module
+* 🎯 Interactive Quiz System
+* 📊 Progress Tracking Dashboard
+* 🎥 Real-Time Alphabet Recognition
+* 🎥 Real-Time Word Recognition
+* 🔄 Sign Language Translation
+* 🔐 User Authentication System
+* 🤖 AI-Powered Gesture Recognition
 
 ---
 
 # Technology Stack
 
-### Frontend
-- HTML5
-- CSS3
-- Bootstrap 5
-- JavaScript
+## Frontend
 
-### Backend
-- FastAPI
-- Python 3.10
-- Uvicorn
-- SQLAlchemy
+* HTML5
+* CSS3
+* Bootstrap 5
+* JavaScript
 
-### AI/ML
-- TensorFlow
-- Keras
-- scikit-learn
-- NumPy
+## Backend
 
-### Computer Vision
-- OpenCV
-- MediaPipe
+* FastAPI
+* Python 3.10
+* Uvicorn
+* SQLAlchemy
+
+## AI / Machine Learning
+
+* TensorFlow 2.13
+* Keras
+* NumPy
+* Scikit-Learn
+
+## Computer Vision
+
+* OpenCV
+* MediaPipe
 
 ---
 
 # Project Structure
 
-```
+```text
 SignBridge/
-├── .gitignore
-├── README.md
-├── app.db
-├── users.db
+│
 ├── main.py
 ├── server.py
 ├── requirements.txt
-├── index.html
+│
+├── auth/
+├── backend/
+├── routers/
+├── services/
+├── utils/
+│
+├── assets/
+│   ├── css/
+│   ├── js/
+│   ├── img/
+│   ├── videos/
+│   └── vendor/
+│
 ├── learn.html
 ├── alphabet.html
+├── words.html
 ├── translate.html
 ├── quiz.html
 ├── progress.html
-├── signup.html
-├── words.html
 ├── realtime_alphabet.html
 ├── realtime_words.html
-├── create_landmark_dataset.py
-├── train_landmarks.py
-├── realtime_landmarks.py
-├── keypoints.py
-├── train.py
-├── realtime.py
-├── predict_words.py
-├── grammar_corrector.py
-├── alphabet_quiz.js
-├── progress.js
-├── quiz.js
-├── script.js
-├── style.css
-├── quiz.css
-├── progress.css
-├── assets/
-│   ├── css/
-│   ├── img/
-│   ├── js/
-│   ├── scss/
-│   ├── vendor/
-│   └── videos/
-├── auth/
-│   ├── auth.py
-│   ├── auth_router.py
-│   ├── database.py
-│   ├── email_utils.py
-│   ├── models.py
-│   ├── schemas.py
-│   └── __init__.py
-├── backend/
-│   ├── main.py
-│   ├── auth.py
-│   ├── auth_router.py
-│   ├── database.py
-│   ├── models.py
-│   ├── schemas.py
-│   ├── requirements.txt
-│   └── users.db
-├── routers/
-│   ├── alphabet_router.py
-│   ├── words_router.py
-│   ├── translator_router.py
-│   ├── spell_router.py
-│   ├── quiz_router.py
-│   ├── progress_router.py
-│   └── __init__.py
-├── services/
-│   ├── prediction_service.py
-│   ├── progress_service.py
-│   ├── realtime_service.py
-│   ├── translator_realtime_engine.py
-│   ├── video_service.py
-│   └── __init__.py
-├── asl_alphabet_train/
-├── dataset/
-├── data/
-├── cnn_lstm_output/
-└── utils/
+└── signup.html
+```
+
+---
+
+# Backend Architecture
+
+## auth/
+
+Handles:
+
+* User registration
+* Login
+* Password hashing
+* Authentication
+* Email verification
+* User models and schemas
+
+## routers/
+
+Contains FastAPI endpoints used by frontend pages.
+
+Examples:
+
+* alphabet_router.py
+* words_router.py
+* translator_router.py
+* quiz_router.py
+* progress_router.py
+
+## services/
+
+Contains application business logic and AI processing.
+
+Examples:
+
+* prediction_service.py
+* realtime_service.py
+* progress_service.py
+* translator_realtime_engine.py
+* video_service.py
+
+## utils/
+
+Shared helper functions and reusable utilities.
+
+## backend/
+
+Database and legacy backend modules used by authentication and API services.
+
+---
+
+# System Architecture
+
+```text
+User
+ │
+ ▼
+Frontend Pages
+ │
+ ▼
+FastAPI Routers
+ │
+ ▼
+Services Layer
+ │
+ ├── Authentication
+ ├── Progress Tracking
+ ├── Translation Engine
+ └── Prediction Services
+ │
+ ▼
+TensorFlow + MediaPipe
+ │
+ ▼
+Results Returned To Browser
 ```
 
 ---
@@ -139,8 +165,11 @@ SignBridge/
 # Installation
 
 ## Prerequisites
-- Python 3.10
-- Git
+
+* Python 3.10
+* Git
+
+---
 
 ## Clone Repository
 
@@ -149,59 +178,74 @@ git clone https://github.com/smnsdra/SignBridge.git
 cd SignBridge
 ```
 
+---
+
 ## Create Virtual Environment
 
-Windows:
+### Windows
 
-```
+```bash
 python -m venv signai_env_v2
 signai_env_v2\Scripts\activate
 ```
 
-Linux/macOS:
+### Linux / macOS
 
-```
+```bash
 python -m venv signai_env_v2
 source signai_env_v2/bin/activate
 ```
 
+---
+
+## Upgrade Pip
+
+```bash
+python -m pip install --upgrade pip
+```
+
+---
+
 ## Install Dependencies
 
-```
+```bash
 pip install -r requirements.txt
 ```
 
 ---
 
-# Running the Website
+# Quick Start
 
-The application is started using:
+Run the application:
 
-```
+```bash
 python main.py
 ```
 
-After startup, open:
+Then open:
 
-```
+```text
 http://localhost:8000/progress.html
 ```
 
-The Progress page acts as the entry point to the learning platform.
+The Progress page currently acts as the main entry point of the platform.
 
 ---
 
 # Main Website Pages
 
-| Page | Purpose |
-| --- | --- |
-| `index.html` | Home landing page with overview of SignBridge and quick navigation. |
-| `learn.html` | Learning hub that introduces alphabet practice, word learning, quizzes, and translation. |
-| `alphabet.html` | Alphabet training page for practicing individual letters and launching realtime recognition. |
-| `translate.html` | Real-time translator page for sign-to-text and text-to-sign features. |
-| `quiz.html` | Quiz system home page with interactive challenges, scoring, and progress tracking. |
-| `progress.html` | Progress dashboard that displays learning stats, achievements, and usage metrics. |
-| `signup.html` | User registration, login, email verification, and authentication interface. |
+| Page                   | Description                           |
+| ---------------------- | ------------------------------------- |
+| learn.html             | Learning hub for all modules          |
+| alphabet.html          | Alphabet learning and practice        |
+| words.html             | Word learning and vocabulary training |
+| realtime_alphabet.html | Live alphabet recognition             |
+| realtime_words.html    | Live word recognition                 |
+| quiz.html              | Quiz categories page                  |
+| quiz_af.html           | Real-time alphabet quiz               |
+| af_mcq_quiz.html       | Multiple-choice alphabet quiz         |
+| translate.html         | Sign-to-text translation interface    |
+| progress.html          | Learning progress dashboard           |
 
 ---
 
@@ -209,35 +253,29 @@ The Progress page acts as the entry point to the learning platform.
 
 Dataset folder:
 
-```
+```text
 asl_alphabet_train/
 ```
 
-Describe the complete workflow:
+Workflow:
 
-Step 1:
-
-```
+```bash
 python create_landmark_dataset.py
-```
-
-Step 2:
-
-```
 python train_landmarks.py
-```
-
-Step 3:
-
-```
 python realtime_landmarks.py
 ```
 
-Explain what each script does.
+### create_landmark_dataset.py
 
-- `create_landmark_dataset.py` processes the alphabet dataset, extracts MediaPipe hand landmarks from images, normalizes positions, computes finger and thumb features, and exports a labeled landmark dataset.
-- `train_landmarks.py` trains the alphabet recognition model using the generated dataset, building a CNN+LSTM network and saving the trained model artifacts.
-- `realtime_landmarks.py` runs the realtime alphabet recognition demo using webcam capture, landmark extraction, and model inference.
+Extracts MediaPipe hand landmarks from alphabet images and creates a structured landmark dataset.
+
+### train_landmarks.py
+
+Trains the alphabet recognition model using the generated landmark dataset.
+
+### realtime_landmarks.py
+
+Runs real-time alphabet recognition using webcam input.
 
 ---
 
@@ -245,146 +283,167 @@ Explain what each script does.
 
 Dataset folder:
 
-```
+```text
 dataset/
 ```
 
-Describe the workflow:
+Workflow:
 
-Step 1:
-
-```
+```bash
 python keypoints.py
-```
-
-Step 2:
-
-```
 python train.py
-```
-
-Step 3:
-
-```
 python realtime.py
 ```
 
-Explain what each script does.
+### keypoints.py
 
-- `keypoints.py` extracts pose, hand, and facial keypoints from word dataset videos, centers the data relative to the shoulders, and saves processed sequences as `.npy` and `.csv` files.
-- `train.py` loads the keypoint sequences, augments data with sliding windows, trains a CNN+LSTM classifier, evaluates accuracy, and saves the resulting model.
-- `realtime.py` performs realtime word recognition from webcam input, using the trained model to predict word gestures live.
+Extracts pose, hand, and face keypoints from videos and stores processed sequences.
+
+### train.py
+
+Trains the word recognition CNN-LSTM model.
+
+### realtime.py
+
+Runs real-time word recognition using webcam input.
 
 ---
 
 # AI Recognition Workflow
 
-SignBridge's recognition pipeline includes:
-
-- **OpenCV webcam capture** for live video streaming and frame processing.
-- **MediaPipe landmark extraction** to detect hand, pose, and face landmarks in real time.
-- **Feature preprocessing** to normalize landmarks, compute relative coordinates, and assemble model-ready sequences.
-- **TensorFlow inference** to run trained CNN+LSTM models on the preprocessed landmark sequences.
-- **Real-time prediction** to produce sign labels and confidence values instantly in the browser.
-
----
-
-# Download Required Resources
-
-Large resources are intentionally excluded from public GitHub releases. Download the following assets from the shared link and place them into the repository as needed:
-
-- Alphabet Dataset
-- Word Dataset
-- Trained Models
-- Generated Keypoints
-
-[ADD GOOGLE DRIVE LINK HERE]
+1. Webcam video capture using OpenCV.
+2. Landmark extraction using MediaPipe.
+3. Landmark preprocessing and normalization.
+4. TensorFlow model inference.
+5. Real-time prediction generation.
+6. Results returned to the browser.
 
 ---
 
-# Excluded Files
+# External Resources (Download Separately)
 
-The following generated or sensitive files should be excluded from a public release and managed separately:
+The repository does not include large datasets, trained models, generated keypoints, or database files.
 
-- `asl_alphabet_train/`
-- `dataset/`
-- `*.npy`
-- `*.keras`
-- `*.h5`
-- `users.db`
-- `app.db`
-- `**/__pycache__/`
-- `*.log`
+Required external resources:
 
-These files can be restored from the Google Drive link above.
+* asl_alphabet_train/
+* dataset/
+* data/
+* cnn_lstm_output/
+* Trained models (.keras, .h5)
+* Generated keypoints (.npy)
+* app.db
+* users.db
+* prediction.json
+* progress.json
+
+## Downloads
+
+### Dataset Package
+
+[GOOGLE DRIVE LINK]
+
+### Models Package
+
+[GOOGLE DRIVE LINK]
+
+### Runtime Files
+
+[GOOGLE DRIVE LINK]
 
 ---
 
 # Screenshots
 
-```
-![Home](docs/images/home.png)
-![Learning](docs/images/learn.png)
-![Alphabet](docs/images/alphabet.png)
-![Quiz](docs/images/quiz.png)
-![Translation](docs/images/translation.png)
-![Progress](docs/images/progress.png)
-```
+## Learning Hub
+
+![Learning Hub](docs/images/learn.png)
+
+## Alphabet Learning
+
+![Alphabet Learning](docs/images/alphabet.png)
+
+## Word Learning
+
+![Word Learning](docs/images/words.png)
+
+## Real-Time Alphabet Recognition
+
+![Realtime Alphabet](docs/images/realtime_alphabet.png)
+
+## Real-Time Word Recognition
+
+![Realtime Words](docs/images/realtime_words.png)
+
+## Quiz Categories
+
+![Quiz Categories](docs/images/quiz.png)
+
+## MCQ Quiz
+
+![MCQ Quiz](docs/images/mcq_quiz.png)
+
+## Translation
+
+![Translation](docs/images/translate.png)
+
+## Progress Dashboard
+
+![Progress Dashboard](docs/images/progress.png)
 
 ---
 
 # Demo Video
 
-```
-![Demo](docs/images/signbridge-demo.gif)
-```
-
-```
-[Watch Demo Video](ADD_VIDEO_LINK_HERE)
-```
+[ADD DEMO VIDEO LINK]
 
 ---
 
 # Dependencies
 
-SignBridge depends on the following Python libraries listed in `requirements.txt`:
+Major libraries used in the project:
 
-- `numpy`
-- `tensorflow` / `tensorflow-intel`
-- `mediapipe`
-- `opencv-contrib-python`
-- `scikit-learn`
-- `pandas`
-- `matplotlib`
-- `pillow`
-- `fastapi`
-- `uvicorn`
-- `python-multipart`
-- `SQLAlchemy`
-- `passlib[bcrypt]`
-- `python-jose[cryptography]`
-- `email-validator`
-- `pyttsx3`
+* FastAPI
+* Uvicorn
+* SQLAlchemy
+* TensorFlow
+* TensorFlow-Intel
+* MediaPipe
+* OpenCV
+* NumPy
+* Pandas
+* Scikit-Learn
+* Matplotlib
+* Pillow
+* Flask
+* Python-JOSE
+* Passlib
+* Email Validator
+* pyttsx3
+
+All exact versions are listed in `requirements.txt`.
 
 ---
 
 # Future Improvements
 
-- Add multilingual sign language support and regional datasets.
-- Build native Android/iOS apps and a Progressive Web App (PWA).
-- Add WebSocket-powered real-time streaming for lower latency.
-- Improve the translation engine with sentence-level and context-aware prediction.
-- Add gamification, leaderboards, and collaborative learning features.
-- Containerize the app with Docker and add cloud deployment support.
+* Additional sign language datasets
+* Mobile applications
+* Progressive Web App (PWA)
+* WebSocket real-time communication
+* Improved sentence-level translation
+* Gamification and leaderboards
+* Docker deployment support
 
 ---
 
 # Authors
 
-SignBridge Development Team
+Sdra Samman
+Boshra Obaidi
 
 ---
 
 # License
 
-Educational and research purposes.
+This project was developed for educational and research purposes.
