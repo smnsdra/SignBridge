@@ -332,6 +332,8 @@
   <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
   <script src="assets/vendor/aos/aos.js"></script>
   <script src="assets/js/main.js"></script>
+  <script src="./assets/js/navbar-auth.js"></script>
+  <script src="./assets/js/api-auth.js"></script>
 
   <script>
     AOS.init();
@@ -349,9 +351,13 @@
     const stopButton = document.getElementById('stop-session');
     const resetButton = document.getElementById('reset-score');
     const cameraPreview = document.getElementById('camera-preview');
-    const PROGRESS_KEY = 'signbridge_alphabet_progress';
     const API_URL = window.location.protocol === 'file:' ? 'http://127.0.0.1:5000/predict' : '/predict';
 
+    // Runtime-only single source of truth for this page
+    let sessionProgress = {
+      completedLetters: [],
+      completedWords: []
+    };
     let stream = null;
     let sessionActive = false;
     let score = 0;
@@ -361,30 +367,63 @@
     let predictInterval = null;
     const targetLetter = getQueryParam('letter')?.toUpperCase() || 'A';
 
-    // In-memory progress state; guests remain empty, authenticated users load backend
-    let completedLettersCache = [];
+    const isAuthenticated = () => typeof window.isUserSignedIn === 'function' && window.isUserSignedIn();
 
     function loadCompletedLetters() {
-      return completedLettersCache.slice();
+      return sessionProgress.completedLetters;
     }
 
     function saveCompletedLetter(letter) {
-      const token = localStorage.getItem('auth_token');
-      if (token && window.masterletter) {
-        window.masterletter(letter).then(p => {
-          if (p && Array.isArray(p.mastered_letters)) completedLettersCache = p.mastered_letters.slice();
-        }).catch(() => {});
+      console.log('[STEP 2] saveCompletedLetter entered', {
+        letter,
+        currentCompletedLetters: sessionProgress.completedLetters.slice()
+      });
+      if (!sessionProgress.completedLetters.includes(letter)) {
+        sessionProgress.completedLetters.push(letter);
+        console.log('[STEP 2] saveCompletedLetter appended letter', {
+          letter,
+          updatedCompletedLetters: sessionProgress.completedLetters.slice()
+        });
+      } else {
+        console.log('[STEP 2] saveCompletedLetter skipped duplicate', {
+          letter,
+          currentCompletedLetters: sessionProgress.completedLetters.slice()
+        });
       }
-      // guests: do not persist
+    }
+
+    async function loadProgressData() {
+      // reset runtime progress for this session
+      sessionProgress.completedLetters = [];
+      if (isAuthenticated() && typeof window.getUserProgress === 'function') {
+        try {
+          const progress = await window.getUserProgress();
+          if (progress && Array.isArray(progress.mastered_letters)) {
+            sessionProgress.completedLetters = progress.mastered_letters.slice();
+          }
+        } catch (error) {
+          console.error('Failed to load authenticated alphabet progress:', error);
+        }
+      }
+      updateProgressDisplay();
     }
 
     function updateProgressDisplay() {
-      const completedLetters = loadCompletedLetters();
-      const learned = completedLetters.length;
+      const completed = loadCompletedLetters();
+      const learned = Array.isArray(completed) ? completed.length : 0;
       const percentage = Math.round((learned / 26) * 100);
-      completedCountEl.textContent = learned;
-      progressBarEl.style.width = `${percentage}%`;
-      progressBarEl.setAttribute('aria-valuenow', percentage);
+      console.log('[DEBUG] updateProgressDisplay', {
+        completed,
+        learned,
+        percentage,
+        completedCountElExists: !!completedCountEl,
+        progressBarElExists: !!progressBarEl
+      });
+      if (completedCountEl) completedCountEl.textContent = learned;
+      if (progressBarEl) {
+        progressBarEl.style.width = `${percentage}%`;
+        progressBarEl.setAttribute('aria-valuenow', percentage);
+      }
     }
 
     targetLetterEl.textContent = targetLetter;
@@ -472,10 +511,22 @@
       if (targetMatch && consecutiveCorrect >= 5) {
         const completedLetters = loadCompletedLetters();
         if (!completedLetters.includes(targetLetter)) {
+          console.log('[STEP 1] handlePrediction entered completion path', {
+            targetLetter,
+            completedLetters,
+            isAuthenticated: isAuthenticated(),
+            completedCountElExists: !!completedCountEl,
+            progressBarElExists: !!progressBarEl
+          });
           saveCompletedLetter(targetLetter);
           updateProgressDisplay();
           setFeedback('Great job! Letter completed and added to progress', 'success');
           sessionState.textContent = 'Completed';
+          if (isAuthenticated() && typeof window.fireAndForgetLetter === 'function') {
+            console.log('[STEP 3] fireAndForgetLetter calling', { targetLetter, isUserSignedIn: window.isUserSignedIn() });
+            // async fire-and-forget; do not await
+            try { window.fireAndForgetLetter(targetLetter); } catch (e) { console.error('[STEP 3] fireAndForgetLetter threw', e); }
+          }
         } else {
           setFeedback('Great job! You mastered this letter', 'success');
           sessionState.textContent = 'Mastered';
@@ -563,14 +614,7 @@
     window.addEventListener('load', () => {
       initCamera();
       resetSession();
-      const token = localStorage.getItem('auth_token');
-      if (token && window.getUserProgress) {
-        window.getUserProgress().then(p => {
-          if (p && Array.isArray(p.mastered_letters)) completedLettersCache = p.mastered_letters.slice();
-        }).catch(() => {}).finally(() => updateProgressDisplay());
-      } else {
-        updateProgressDisplay();
-      }
+      loadProgressData();
     });
 
     window.addEventListener('beforeunload', () => {

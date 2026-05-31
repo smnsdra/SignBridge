@@ -4,10 +4,7 @@
 	const USER_EMAIL_KEY = 'user_email';
 
 	function isUserSignedIn() {
-		if (window.SB && window.SB.authToken !== null) return !!window.SB.authToken;
-		const token = localStorage.getItem(AUTH_TOKEN_KEY);
-		if (window.SB) window.SB.authToken = token || null;
-		return !!token;
+		return !!localStorage.getItem(AUTH_TOKEN_KEY);
 	}
 
 	function findAuthNavLink() {
@@ -43,14 +40,12 @@
 
 	function handleSignOut(event) {
 		if (event) event.preventDefault();
-		// Clear auth token only per spec
-		try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch (e) {}
-		// reset in-memory progress state used by pages
-		try { window.completedLetters = []; } catch (e) {}
-		try { window.completedWords = []; } catch (e) {}
+		localStorage.removeItem(AUTH_TOKEN_KEY);
+		localStorage.removeItem(USER_EMAIL_KEY);
 		updateNavbarAuth();
-		// Reload to ensure UI resets immediately and pages reinitialize
-		location.reload();
+		if (window.location.pathname.endsWith('/signup.html') || window.location.pathname.endsWith('signup.html')) {
+			window.location.href = 'index.html';
+		}
 	}
 
 	window.addEventListener('storage', function(event) {

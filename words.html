@@ -1036,23 +1036,50 @@
       }
     });
 
-    const PROGRESS_KEY = 'signbridge_words_progress';
-    const ACCURACY_KEY = 'signbridge_words_accuracy';
+    let completedWords = [];
+    let wordAccuracies = {};
 
     function normalizeWord(word) {
       return word?.trim().toLowerCase() || '';
     }
 
-    // In-memory cache for this page; reset on load
-    let completedWordsCache = [];
-    let wordAccuraciesCache = {};
+    function isAuthenticated() {
+      return typeof window.isUserSignedIn === 'function' && window.isUserSignedIn();
+    }
 
     function loadCompletedWords() {
-      return completedWordsCache.slice();
+      return completedWords;
     }
 
     function loadWordAccuracies() {
-      return Object.assign({}, wordAccuraciesCache);
+      return wordAccuracies;
+    }
+
+    function saveCompletedWordToMemory(word, confidence = 0) {
+      const normalized = normalizeWord(word);
+      if (!completedWords.includes(normalized)) {
+        completedWords.push(normalized);
+      }
+      const accuracy = Math.round(confidence * 100);
+      if (accuracy > 0) {
+        wordAccuracies[normalized] = Math.max(wordAccuracies[normalized] || 0, accuracy);
+      }
+    }
+
+    async function initProgress() {
+      completedWords = [];
+      wordAccuracies = {};
+      if (isAuthenticated() && typeof window.getUserProgress === 'function') {
+        try {
+          const progress = await window.getUserProgress();
+          if (progress && Array.isArray(progress.completed_words)) {
+            completedWords = progress.completed_words.map(normalizeWord);
+          }
+        } catch (error) {
+          console.error('Failed to load authenticated words progress:', error);
+        }
+      }
+      updateProgress();
     }
 
     function updateProgress() {
@@ -1106,21 +1133,8 @@
       });
     });
 
-    // Initialize progress: reset in-memory state and load backend for authenticated users only
-    (function initProgress() {
-      completedWordsCache = [];
-      wordAccuraciesCache = {};
-      const token = localStorage.getItem('auth_token');
-      if (token && window.getUserProgress) {
-        window.getUserProgress().then(p => {
-          if (p && Array.isArray(p.completed_words)) completedWordsCache = p.completed_words.slice();
-          if (p && p.practiceAccuracy && typeof p.practiceAccuracy === 'object') wordAccuraciesCache = Object.assign({}, p.practiceAccuracy);
-        }).catch(() => {}).finally(() => updateProgress());
-      } else {
-        // guests: keep empty state
-        updateProgress();
-      }
-    })();
+    // Initialize progress
+    initProgress();
   </script>
 
 	<script src="./assets/js/navbar-auth.js"></script>

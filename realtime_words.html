@@ -362,6 +362,8 @@
   <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
   <script src="assets/vendor/aos/aos.js"></script>
   <script src="assets/js/main.js"></script>
+  <script src="./assets/js/navbar-auth.js"></script>
+  <script src="./assets/js/api-auth.js"></script>
 
   <script>
     AOS.init();
@@ -382,10 +384,14 @@
     const cameraPreview = document.getElementById('camera-preview');
 
     const SESSION_ID = crypto.randomUUID?.() || Math.random().toString(36).slice(2);
-    const PROGRESS_KEY = 'signbridge_words_progress';
-    const ACCURACY_KEY = 'signbridge_words_accuracy';
     const API_URL = window.location.protocol === 'file:' ? 'http://127.0.0.1:8000/api/words/predict' : '/api/words/predict';
 
+    // Runtime-only single source of truth for this page
+    let sessionProgress = {
+      completedLetters: [],
+      completedWords: []
+    };
+    let wordAccuracies = {};
     let stream = null;
     let sessionActive = false;
     let score = 0;
@@ -396,6 +402,18 @@
     let predictInterval = null;
     const HIGH_CONFIDENCE_THRESHOLD = 0.95;
     const STABLE_TARGET_FRAMES = 6;
+
+    const isAuthenticated = () => typeof window.isUserSignedIn === 'function' && window.isUserSignedIn();
+
+    function loadCompletedWords() {
+      return sessionProgress.completedWords;
+    }
+
+    function saveCompletedWord(word) {
+      if (!sessionProgress.completedWords.includes(word)) {
+        sessionProgress.completedWords.push(word);
+      }
+    }
     const targetWord = getQueryParam('word')?.trim() || 'Hello';
 
     function getQueryParam(name) {
@@ -407,6 +425,8 @@
       return Math.min(Math.max(value, min), max);
     }
 
+    // isAuthenticated already defined above
+
     function updateStatus(predicted = '-', confidence = 0, performance = 0) {
       predictedWordEl.textContent = predicted || '-';
       confidenceValueEl.textContent = `${Math.round(confidence * 100)}%`;
@@ -414,40 +434,51 @@
       scoreEl.textContent = `${score} / 100`;
     }
 
-    // In-memory caches reset on page load
-    let completedWordsCache = [];
-    let wordAccuraciesCache = {};
-
     function loadCompletedWords() {
-      return completedWordsCache.slice();
+      return sessionProgress.completedWords;
     }
 
     function loadWordAccuracies() {
-      return Object.assign({}, wordAccuraciesCache);
+      return wordAccuracies;
     }
 
     function saveCompletedWord(word, confidence = 0) {
       const normalized = word.trim().toLowerCase();
-      const token = localStorage.getItem('auth_token');
-      if (token && window.completeWord) {
-        // Persist to backend for authenticated users
-        window.completeWord(normalized).catch(() => {});
-        // update in-memory caches
-        if (!completedWordsCache.includes(normalized)) completedWordsCache.push(normalized);
-        const accuracy = Math.round(confidence * 100);
-        if (accuracy > 0) wordAccuraciesCache[normalized] = Math.max(wordAccuraciesCache[normalized] || 0, accuracy);
-        return;
+      if (!sessionProgress.completedWords.includes(normalized)) {
+        sessionProgress.completedWords.push(normalized);
       }
 
-      // Guests: do not persist or use localStorage; keep empty state
+      const accuracy = Math.round(confidence * 100);
+      if (accuracy > 0) {
+        wordAccuracies[normalized] = Math.max(wordAccuracies[normalized] || 0, accuracy);
+      }
+    }
+
+    async function loadProgressData() {
+      sessionProgress.completedWords = [];
+      wordAccuracies = {};
+      if (isAuthenticated() && typeof window.getUserProgress === 'function') {
+        try {
+          const progress = await window.getUserProgress();
+          if (progress && Array.isArray(progress.completed_words)) {
+            sessionProgress.completedWords = progress.completed_words.map(normalizeWord);
+          }
+        } catch (error) {
+          console.error('Failed to load authenticated words progress:', error);
+        }
+      }
+      updateProgressDisplay();
     }
 
     function updateProgressDisplay() {
       const completed = loadCompletedWords();
-      const percent = Math.min(Math.round((completed.length / 20) * 100), 100);
-      completedCountEl.textContent = completed.length;
-      progressBarEl.style.width = `${percent}%`;
-      progressBarEl.setAttribute('aria-valuenow', percent);
+      const count = Array.isArray(completed) ? completed.length : 0;
+      const percent = Math.min(Math.round((count / 20) * 100), 100);
+      if (completedCountEl) completedCountEl.textContent = count;
+      if (progressBarEl) {
+        progressBarEl.style.width = `${percent}%`;
+        progressBarEl.setAttribute('aria-valuenow', percent);
+      }
     }
 
     function setFeedback(message, type = 'warning') {
@@ -512,6 +543,9 @@
     function completeCurrentWord(confidence) {
       saveCompletedWord(targetWord, confidence);
       updateProgressDisplay();
+      if (isAuthenticated() && typeof window.fireAndForgetWord === 'function') {
+        window.fireAndForgetWord(targetWord);
+      }
       stopSession({ state: 'Mastered', feedback: 'Great job! Word completed and added to progress', type: 'success' });
     }
 
@@ -633,17 +667,7 @@
       initCamera();
       resetSessionState();
       resetServerSession();
-      const token = localStorage.getItem('auth_token');
-      if (token && window.getUserProgress) {
-        window.getUserProgress().then(p => {
-          if (p) {
-            if (Array.isArray(p.completed_words)) completedWordsCache = p.completed_words.slice();
-            if (p.practiceAccuracy && typeof p.practiceAccuracy === 'object') wordAccuraciesCache = Object.assign({}, p.practiceAccuracy);
-          }
-        }).catch(() => {}).finally(() => updateProgressDisplay());
-      } else {
-        updateProgressDisplay();
-      }
+      loadProgressData();
     });
 
     window.addEventListener('beforeunload', () => {

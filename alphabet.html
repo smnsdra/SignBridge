@@ -345,7 +345,6 @@
   <script>
     AOS.init();
 
-    const PROGRESS_KEY = 'signbridge_alphabet_progress';
     const categoryTabs = document.querySelectorAll('.category-tab');
     const categoryContents = document.querySelectorAll('.category-content');
     const searchInput = document.getElementById('search-input');
@@ -356,30 +355,25 @@
     const learnedCountText = document.getElementById('learned-count');
     const totalCountText = document.getElementById('total-count');
 
-    // In-memory progress state; reset on page load
     let completedLetters = [];
 
     function loadCompletedLetters() {
-      return completedLetters.slice();
+      return completedLetters;
     }
 
-    function saveCompletedLetter(letter) {
-      const token = localStorage.getItem('auth_token');
-      if (token && window.masterletter) {
-        // Persist to backend for authenticated users; do not use localStorage for guests
-        window.masterletter(letter).then(() => {
-          // refresh in-memory and UI
-          if (window.getUserProgress) {
-            window.getUserProgress().then(p => {
-              if (p && Array.isArray(p.mastered_letters)) {
-                completedLetters = p.mastered_letters.slice();
-                updateProgress();
-              }
-            }).catch(()=>{});
+    async function initProgress() {
+      completedLetters = [];
+      if (typeof window.isUserSignedIn === 'function' && window.isUserSignedIn()) {
+        try {
+          const progress = await window.getUserProgress();
+          if (progress && Array.isArray(progress.mastered_letters)) {
+            completedLetters = progress.mastered_letters.slice();
           }
-        }).catch(()=>{});
+        } catch (error) {
+          console.error('Failed to load authenticated alphabet progress:', error);
+        }
       }
-      // Guests: do not persist progress
+      updateProgress();
     }
 
     function updateProgress() {
@@ -474,26 +468,7 @@
       });
     });
 
-    // Initialize progress once per session using SB.init(); do NOT repeatedly fetch or clear authenticated state
-    (function initProgress() {
-      // ensure variable exists
-      completedLetters = completedLetters || [];
-      if (window.SB && typeof window.SB.init === 'function') {
-        window.SB.init().then(() => {
-          if (window.SB && window.SB.authToken && window.SB.progress && Array.isArray(window.SB.progress.mastered_letters)) {
-            // set from backend once
-            completedLetters = window.SB.progress.mastered_letters.slice();
-          } else if (!window.SB.authToken) {
-            // guest: ensure empty
-            completedLetters = [];
-          }
-        }).catch(() => {}).finally(() => updateProgress());
-      } else {
-        // no SB available: treat as guest
-        completedLetters = [];
-        updateProgress();
-      }
-    })();
+    initProgress();
   </script>
 
 </body>

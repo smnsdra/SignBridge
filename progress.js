@@ -22,7 +22,18 @@ const FALLBACK_DATA = {
   recentActivities: []
 };
 
+function safeParse(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
+  try {
+    return JSON.parse(value);
+  } catch (error) {
+    return fallback;
+  }
+}
 
+function loadValue(key, fallback) {
+  return fallback;
+}
 
 function toNumber(value) {
   if (Array.isArray(value)) return value.length;
@@ -200,38 +211,45 @@ function buildChart(weekly, accuracyTrend) {
 }
 
 async function loadDashboard() {
-  // Initialize session once and preserve in-memory progress for authenticated users
-  if (window.SB && typeof window.SB.init === 'function') {
-    try { await window.SB.init(); } catch (e) {}
-  }
-  const token = window.SB && window.SB.authToken ? window.SB.authToken : null;
-  // For guests, ensure in-memory progress is empty
-  if (!token) {
-    try { window.completedLetters = []; } catch (e) {}
-    try { window.completedWords = []; } catch (e) {}
-  }
   const data = {
-    completedAlphabetLetters: FALLBACK_DATA.completedAlphabetLetters.slice(),
-    completedWords: FALLBACK_DATA.completedWords.slice(),
-    quizScores: FALLBACK_DATA.quizScores.slice(),
-    practiceAccuracy: FALLBACK_DATA.practiceAccuracy.slice(),
+    completedAlphabetLetters: FALLBACK_DATA.completedAlphabetLetters,
+    completedWords: FALLBACK_DATA.completedWords,
+    quizScores: FALLBACK_DATA.quizScores,
+    practiceAccuracy: FALLBACK_DATA.practiceAccuracy,
     translatorUsage: FALLBACK_DATA.translatorUsage,
     practiceSessions: FALLBACK_DATA.practiceSessions,
-    weeklyPractice: FALLBACK_DATA.weeklyPractice.slice(),
-    accuracyTrend: FALLBACK_DATA.accuracyTrend.slice(),
-    recentActivities: FALLBACK_DATA.recentActivities.slice()
+    weeklyPractice: FALLBACK_DATA.weeklyPractice,
+    accuracyTrend: FALLBACK_DATA.accuracyTrend,
+    recentActivities: FALLBACK_DATA.recentActivities
   };
 
-  if (token) {
-    // Authenticated users: use cached SB.progress (only fetched once per session)
-    const backend = window.SB ? window.SB.progress : null;
-    if (backend) {
-      data.completedAlphabetLetters = Array.isArray(backend.mastered_letters) ? backend.mastered_letters : [];
-      data.completedWords = Array.isArray(backend.completed_words) ? backend.completed_words : [];
-      try { window.completedLetters = data.completedAlphabetLetters.slice(); } catch (e) {}
-      try { window.completedWords = data.completedWords.slice(); } catch (e) {}
+  if (typeof window.isUserSignedIn === 'function' && window.isUserSignedIn() && typeof window.getUserProgress === 'function') {
+    try {
+      const progress = await window.getUserProgress();
+      if (progress) {
+        data.completedAlphabetLetters = Array.isArray(progress.mastered_letters) ? progress.mastered_letters : [];
+        data.completedWords = Array.isArray(progress.completed_words) ? progress.completed_words : [];
+        data.quizScores = Array.isArray(progress.quiz_scores)
+          ? progress.quiz_scores.map(item => Number(item.percentage) || 0)
+          : [];
+        data.practiceAccuracy = Array.isArray(progress.practice_accuracy)
+          ? progress.practice_accuracy.map(Number)
+          : [];
+        data.translatorUsage = Number(progress.translator_usage) || 0;
+        data.practiceSessions = Number(progress.practice_sessions) || 0;
+        data.weeklyPractice = Array.isArray(progress.weekly_practice)
+          ? progress.weekly_practice.map(Number)
+          : FALLBACK_DATA.weeklyPractice;
+        data.accuracyTrend = Array.isArray(progress.accuracy_trend)
+          ? progress.accuracy_trend.map(Number)
+          : FALLBACK_DATA.accuracyTrend;
+        data.recentActivities = Array.isArray(progress.recent_activities)
+          ? progress.recent_activities
+          : FALLBACK_DATA.recentActivities;
+      }
+    } catch (error) {
+      console.error('Failed to load authenticated dashboard progress:', error);
     }
-    // If backend.progress is null (fetch failed), keep empty state per spec
   }
 
   updateStats(data);
@@ -239,11 +257,8 @@ async function loadDashboard() {
   buildChart(data.weeklyPractice, data.accuracyTrend);
 }
 
-window.addEventListener('DOMContentLoaded', async () => {
-  await loadDashboard();
+window.addEventListener('DOMContentLoaded', () => {
+  loadDashboard();
   AOS.init({ duration: 800, once: true, easing: 'ease-out-cubic' });
 });
-
-window.addEventListener('storage', async () => {
-  await loadDashboard();
-});
+// No localStorage-driven updates: progress is fetched per-session for authenticated users.

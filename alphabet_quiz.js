@@ -39,37 +39,22 @@ let timer = 15;
 let timerInterval = null;
 let predictInterval = null;
 
-let completedLettersCache = [];
-// Initialize per-page in-memory cache; authenticated users load backend, guests stay empty
-(function initCompletedLettersCache() {
-  completedLettersCache = completedLettersCache || [];
-  if (window.SB && typeof window.SB.init === 'function') {
-    window.SB.init().then(() => {
-      if (window.SB && window.SB.authToken && window.SB.progress && Array.isArray(window.SB.progress.mastered_letters)) {
-        completedLettersCache = window.SB.progress.mastered_letters.map(l => (typeof l === 'string' ? l.toUpperCase() : l));
-      } else if (!window.SB.authToken) {
-        completedLettersCache = [];
-      }
-    }).catch(() => {});
-  } else {
-    completedLettersCache = [];
-  }
-})();
-
 function loadCompletedLetters() {
-  return completedLettersCache.slice();
+  const saved = localStorage.getItem(PROGRESS_KEY);
+  try {
+    const parsed = JSON.parse(saved || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 function saveCompletedLetter(letter) {
-  const token = localStorage.getItem('auth_token');
-  if (token && window.masterletter) {
-    window.masterletter(letter).then(p => {
-      if (p && Array.isArray(p.mastered_letters)) {
-        completedLettersCache = p.mastered_letters.map(l => (typeof l === 'string' ? l.toUpperCase() : l));
-      }
-    }).catch(() => {});
+  const letters = loadCompletedLetters();
+  if (!letters.includes(letter)) {
+    letters.push(letter);
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(letters));
   }
-  // guests: do not persist or write to localStorage
 }
 
 function shuffle(array) {
