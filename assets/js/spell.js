@@ -2,10 +2,9 @@
  * Spell Your Name - Reuses realtime alphabet camera flow and /predict endpoint.
  */
 
-const DEFAULT_SERVER_API_URL = 'http://127.0.0.1:8000/predict';
-const API_URL = window.location.protocol === 'file:' ? DEFAULT_SERVER_API_URL : `${window.location.origin}/predict`;
-console.log('Spell API URL:', API_URL);
-const SPELL_API_URL = window.location.origin;
+const API_URL = window.location.protocol === 'file:' ? 'http://127.0.0.1:5000/predict' : '/predict';
+console.log('Spell prediction endpoint:', API_URL);
+console.log('spell.js loaded');
 const FRAME_INTERVAL = 900; // ms between predictions, same as realtime_alphabet.html
 const CONFIDENCE_THRESHOLD = 0.6;
 const STABILITY_FRAMES_REQUIRED = 5;
@@ -19,6 +18,8 @@ let lastAppendedLetter = null;
 let spelledText = '';
 
 function initSpellSection() {
+  console.log('initSpellSection called');
+  console.log('Start button found:', !!document.getElementById('spell-start-camera'));
   const startBtn = document.getElementById('spell-start-camera');
   const stopBtn = document.getElementById('spell-stop-camera');
   const copyBtn = document.getElementById('spell-copy-output');
@@ -74,6 +75,7 @@ function stopCamera() {
 }
 
 async function startSpellCamera() {
+  console.log('startSpellCamera called');
   if (sessionActive) return;
 
   await initCamera();
@@ -323,6 +325,7 @@ function addSpellStyles() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  console.log('DOMContentLoaded fired');
   addSpellStyles();
   initSpellSection();
   updateSpellOutput();

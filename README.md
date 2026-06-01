@@ -395,8 +395,7 @@ Required external resources:
 
 # Demo Video
 
-[ADD DEMO VIDEO LINK]
-
+(docs/demo.mp4)
 ---
 
 # Dependencies
