@@ -343,13 +343,6 @@ Required external resources:
 
 [GOOGLE DRIVE LINK]
 
-### Models Package
-
-[GOOGLE DRIVE LINK]
-
-### Runtime Files
-
-[GOOGLE DRIVE LINK]
 
 ---
 
@@ -395,7 +388,7 @@ Required external resources:
 
 # Demo Video
 
-(docs/demo.mp4)
+![ Demo ](docs/demo.mp4)
 ---
 
 # Dependencies
@@ -414,7 +407,6 @@ Major libraries used in the project:
 * Scikit-Learn
 * Matplotlib
 * Pillow
-* Flask
 * Python-JOSE
 * Passlib
 * Email Validator
